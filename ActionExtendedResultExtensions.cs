@@ -9,7 +9,7 @@ namespace Esox.SharpAndRusty.AspNetCore;
 /// </summary>
 public static class ActionExtendedResultExtensions
 {
-    #region ExtendedResult to ActionResult
+
 
     /// <summary>
     /// Converts an ExtendedResult to an IActionResult, mapping Ok to 200 OK and Err to a problem details response.
@@ -149,5 +149,5 @@ public static class ActionExtendedResultExtensions
         );
     }
 
-    #endregion
+
 }

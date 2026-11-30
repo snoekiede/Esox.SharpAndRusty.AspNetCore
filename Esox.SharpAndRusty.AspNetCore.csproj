@@ -19,6 +19,7 @@
     <Version>1.1.0</Version>
     <Title>Sharp and Rusty AspNet Core extensions</Title>
     <Description>Sharp and Rusty AspNet Core extensions</Description>
+	  <LangVersion>14</LangVersion>
   </PropertyGroup>
 
   <ItemGroup>
