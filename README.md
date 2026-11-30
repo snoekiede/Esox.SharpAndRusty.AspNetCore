@@ -1004,7 +1004,7 @@ dotnet list package --vulnerable --include-transitive
 
 This change provides:
 - ✅ Security: No known vulnerabilities
-- ✅ Compatibility: Works with .NET 8, 9, and 10
+- ✅ Compatibility: Works with .NET 8, 9, 10, and 11
 - ✅ Maintenance: Framework-managed versions
 - ✅ Performance: Latest optimizations
 
@@ -1017,7 +1017,7 @@ This change provides:
 | Build | ✅ Passing |
 | Tests | ✅ 579/579 passing |
 | Vulnerabilities | ✅ 0 found |
-| Target Frameworks | .NET 8.0, 9.0, 10.0 |
+| Target Frameworks | .NET 8.0, 9.0, 10.0, 11.0 |
 | Code Coverage | Covered by the test suite; generate reports with `coverlet` |
 | Documentation | Complete |
 
@@ -1047,7 +1047,7 @@ dotnet test
 1. **Write tests first** - Follow TDD principles
 2. **Maintain thorough coverage** - Add tests for public APIs and important integration paths
 3. **Follow existing patterns** - Use the AAA pattern (Arrange-Act-Assert)
-4. **Test all frameworks** - Ensure compatibility with .NET 8, 9, and 10
+4. **Test all frameworks** - Ensure compatibility with .NET 8, 9, 10, and 11
 5. **Update documentation** - Keep README and docs in sync with code changes
 
 ### Pull Request Process

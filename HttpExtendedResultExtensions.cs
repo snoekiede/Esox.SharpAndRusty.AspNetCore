@@ -1,0 +1,137 @@
+﻿using Esox.SharpAndRusty.Types;
+using Esox.SharpAndRusty.AspNetCore;
+using Microsoft.AspNetCore.Http;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace Esox.SharpAndRusty.AspNetCore.MinimalApi
+{
+    /// <summary>
+    /// Provides extension methods for converting <see cref="ExtendedResult{T, E}"/> values to ASP.NET Core HTTP results.
+    /// </summary>
+    public static class HttpExtendedResultExtensions
+    {
+        extension<T,E>(ExtendedResult<T,E> result)
+        {
+            /// <summary>
+            /// Converts the result to an HTTP result, using an OK response for success and a problem response for failure.
+            /// </summary>
+            /// <param name="errorStatusCode">The HTTP status code to use when the result is a failure.</param>
+            /// <returns>An OK result containing the success value, or a problem result containing the error.</returns>
+            public IResult ToResult(int errorStatusCode = StatusCodes.Status400BadRequest)
+            {
+                return result.Match<IResult>(
+                    success: value => Results.Ok(value),
+                    failure: error => Results.Problem(detail: error.ToString(), statusCode: errorStatusCode)
+                );
+            }
+
+            /// <summary>
+            /// Converts the result to a created response, using a problem response for failure.
+            /// </summary>
+            /// <param name="location">The URI of the newly created resource.</param>
+            /// <param name="errorStatusCode">The HTTP status code to use when the result is a failure.</param>
+            /// <returns>A created result containing the success value, or a problem result containing the error.</returns>
+            public IResult ToCreatedResult(string location,int errorStatusCode = StatusCodes.Status400BadRequest)
+            {
+                return result.Match<IResult>(
+                    success: value => Results.Created(location, value),
+                    failure: error => Results.Problem(detail: error.ToString(), statusCode: errorStatusCode)
+                );
+            }
+
+            /// <summary>
+            /// Converts the result by invoking the callback corresponding to its state.
+            /// </summary>
+            /// <param name="onSuccess">The callback used to convert a success value.</param>
+            /// <param name="onError">The callback used to convert an error value.</param>
+            /// <returns>The HTTP result returned by the applicable callback.</returns>
+            public IResult ToResult(Func<T,IResult> onSuccess, Func<E, IResult> onError)
+            {
+                return result.Match<IResult>(
+                    success: value => onSuccess(value),
+                    failure: error => onError(error)
+                );
+            }
+        }
+
+        extension<T>(ExtendedResult<T, Error> result)
+        {
+            /// <summary>
+            /// Converts the result to an HTTP result, using an OK response for success and a bad-request problem response for failure.
+            /// </summary>
+            /// <returns>An OK result containing the success value, or a bad-request problem result containing the error.</returns>
+            public IResult ToResult()
+            {
+                return result.Match<IResult>(
+                    success: value => Results.Ok(value),
+                    failure: error => Results.Problem(detail: error.ToString(), statusCode: StatusCodes.Status400BadRequest)
+                );
+            }
+
+            /// <summary>
+            /// Converts the result to a created response whose location is selected from the success value.
+            /// </summary>
+            /// <param name="locationSelector">A function that returns the created resource's URI for a success value.</param>
+            /// <returns>A created result containing the success value, or a problem-details result containing the error.</returns>
+            public IResult ToCreatedResult(Func<T,string> locationSelector)
+            {
+                return result.Match<IResult>(
+                    success: value => Results.Created(locationSelector(value), value),
+                    failure: error => error.ToResultProblemDetails()
+                );
+            }
+
+            /// <summary>
+            /// Converts the result to an accepted response, using a problem-details response for failure.
+            /// </summary>
+            /// <param name="location">The URI that will process the accepted request, if any.</param>
+            /// <returns>An accepted result containing the success value, or a problem-details result containing the error.</returns>
+            public IResult ToAcceptedResult(string? location = null)
+            {
+                return result.Match<IResult>(
+                    success: value => location is not null
+                        ? Results.Accepted(location, value)
+                        : Results.Accepted(string.Empty, value),
+                    failure: error => error.ToResultProblemDetails()
+                );
+            }
+
+
+        }
+
+        extension<E>(ExtendedResult<Unit, E> result)
+        {
+            /// <summary>
+            /// Converts the result to a no-content response, using a problem response for failure.
+            /// </summary>
+            /// <param name="errorStatusCode">The HTTP status code to use when the result is a failure.</param>
+            /// <returns>A no-content result for success, or a problem result containing the error.</returns>
+            public IResult ToNoContentResult(int errorStatusCode = StatusCodes.Status400BadRequest)
+            {
+                return result.Match<IResult>(
+                    success: _ => Results.NoContent(),
+                    failure: error => Results.Problem(detail: error.ToString(), statusCode: errorStatusCode)
+                );
+            }
+        }
+
+        extension(ExtendedResult<Unit, Error> result)
+        {
+            /// <summary>
+            /// Converts the result to a no-content response, using a problem-details response for failure.
+            /// </summary>
+            /// <returns>A no-content result for success, or a problem-details result containing the error.</returns>
+            public IResult ToNoContentResult()
+            {
+                return result.Match<IResult>(
+                    success: _ => Results.NoContent(),
+                    failure: error => error.ToResultProblemDetails()
+                );
+            }
+        }
+    }
+}
