@@ -1,4 +1,5 @@
 ﻿using Esox.SharpAndRusty.Types;
+using Esox.SharpAndRusty.AspNetCore;
 using Microsoft.AspNetCore.Http;
 using System;
 using System.Collections.Generic;
@@ -6,7 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace Esox.SharpAndRusty.AspNetCore
+namespace Esox.SharpAndRusty.AspNetCore.MinimalApi
 {
     /// <summary>
     /// Provides extension methods for converting <see cref="Result{T, E}"/> values to ASP.NET Core HTTP results.
@@ -35,7 +36,7 @@ namespace Esox.SharpAndRusty.AspNetCore
             {
                 return result.Match<IResult>(
                     success: value => Results.Ok(value),
-                    failure: error => Results.Problem(detail: error.ToString(), statusCode: error.StatusCode)
+                    failure: error => Results.Problem(detail: error.ToString(), statusCode: StatusCodes.Status400BadRequest)
                 );
             }
 
@@ -82,7 +83,7 @@ namespace Esox.SharpAndRusty.AspNetCore
             {
                 return result.Match<IResult>(
                     success: value => Results.Ok(value),
-                    failure: error => Results.Problem(detail: error.ToString(), statusCode: error.StatusCode)
+                    failure: error => error.ToResultProblemDetails()
                 );
             }
         }
@@ -113,7 +114,7 @@ namespace Esox.SharpAndRusty.AspNetCore
             {
                 return result.Match<IResult>(
                     success: _ => Results.NoContent(),
-                    failure: error => Results.Problem(detail: error.ToString(), statusCode: error.StatusCode)
+                    failure: error => error.ToResultProblemDetails()
                 );
             }
         }
@@ -131,7 +132,7 @@ namespace Esox.SharpAndRusty.AspNetCore
                     success: value => location is not null
                         ? Results.Accepted(location, value)
                         : Results.Accepted(string.Empty, value),
-                    failure: error => Results.Problem(detail: error.ToString(), statusCode: error.StatusCode)
+                    failure: error => error.ToResultProblemDetails()
                 );
             }
         }

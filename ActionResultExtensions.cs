@@ -9,7 +9,6 @@ namespace Esox.SharpAndRusty.AspNetCore;
 /// </summary>
 public static class ActionResultExtensions
 {
-    #region Result to ActionResult
 
     /// <summary>
     /// Converts a Result to an IActionResult, mapping Ok to 200 OK and Err to a problem details response.
@@ -129,7 +128,7 @@ public static class ActionResultExtensions
         );
     }
 
-    #endregion
+ 
 
     #region Option to ActionResult
 
