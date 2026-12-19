@@ -145,6 +145,21 @@ public class RequestPipelineTests
     }
 
     [Fact]
+    public async Task MvcNullError_ReturnsGenericProblemResponse()
+    {
+        using var server = CreateServer();
+        using var client = server.CreateClient();
+
+        using var response = await client.GetAsync("/binding/null-error");
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(500, json.RootElement.GetProperty("status").GetInt32());
+        Assert.Equal("An error occurred.", json.RootElement.GetProperty("detail").GetString());
+    }
+
+    [Fact]
     public async Task NullOuterOption_WritesJsonNull()
     {
         using var server = CreateServer();
@@ -227,6 +242,9 @@ public class BindingController : ControllerBase
     [HttpGet("number")]
     public IActionResult Number([FromQuery] Option<int> value) =>
         Ok(new { ErrorCount = ModelState.ErrorCount, Errors = GetErrors() });
+
+    [HttpGet("null-error")]
+    public IActionResult NullError() => Result<int, Error>.Err(null!).ToActionResult();
 
     private Dictionary<string, string[]> GetErrors() => ModelState
         .Where(entry => entry.Value?.Errors.Count > 0)

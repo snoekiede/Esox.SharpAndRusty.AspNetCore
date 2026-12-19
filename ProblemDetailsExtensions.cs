@@ -9,16 +9,24 @@ namespace Esox.SharpAndRusty.AspNetCore;
 /// </summary>
 public static class ProblemDetailsExtensions
 {
+    internal const string NullErrorDetail = "An error occurred.";
+
     extension(Error error)
     {
         /// <summary>
         /// Converts an Error to an IActionResult with RFC 7807 ProblemDetails format.
-        /// The HTTP status code is automatically determined from the ErrorKind.
+        /// The HTTP status code is automatically determined from the ErrorKind; a null error produces a generic 500 response.
         /// </summary>
         /// <param name="error">The error to convert.</param>
         /// <returns>An ObjectResult containing a ProblemDetails instance.</returns>
         public IActionResult ToProblemDetails()
         {
+            if (error is null)
+            {
+                var fallback = TypedResults.Problem(detail: NullErrorDetail, statusCode: StatusCodes.Status500InternalServerError);
+                return new ObjectResult(fallback.ProblemDetails) { StatusCode = StatusCodes.Status500InternalServerError };
+            }
+
             var statusCode = error.Kind.ToStatusCode();
             var problemDetails = error.ToProblemDetailsObject();
             problemDetails.Status = statusCode;

@@ -11,7 +11,7 @@ Notable changes to this project are documented here. Changes under **Unreleased*
 - **Breaking:** Minimal API `Result<T, E>.ToNoContentResult()` is now limited to `Result<Unit, E>` so it cannot discard a success value.
 - Problem Details responses now use `about:blank` rather than incorrect RFC section links, and no longer include error metadata in the detail. The middleware explicitly includes the request trace ID and path, and includes stack traces only when configured.
 - The ASP.NET Core option converter now writes a null option reference as JSON null. Documented the choice between unwrapped API JSON and core tagged union JSON.
-- Minimal API result conversions now handle null error payloads with a generic problem detail. Error-mapped overloads use HTTP 500 when no error kind is available.
+- Minimal API result conversions now handle null error payloads with a generic problem detail. MVC and Minimal API error-mapped overloads use HTTP 500 when no error kind is available.
 
 ## Version 1.3.1
 
