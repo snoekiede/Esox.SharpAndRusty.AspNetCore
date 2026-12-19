@@ -2,6 +2,17 @@
 
 Notable changes to this project are documented here. Changes under **Unreleased** have not been identified as a published release.
 
+## Unreleased
+
+### Changed
+
+- **Breaking:** The parameterless Minimal API `Result<T, Error>.ToCreatedResult()` now returns 201 Created instead of 200 OK on success, without a Location header.
+- Added a location-selector overload for Minimal API `Result<T, Error>.ToCreatedResult()`.
+- **Breaking:** Minimal API `Result<T, E>.ToNoContentResult()` is now limited to `Result<Unit, E>` so it cannot discard a success value.
+- Problem Details responses now use `about:blank` rather than incorrect RFC section links, and no longer include error metadata in the detail. The middleware explicitly includes the request trace ID and path, and includes stack traces only when configured.
+- The ASP.NET Core option converter now writes a null option reference as JSON null. Documented the choice between unwrapped API JSON and core tagged union JSON.
+- Minimal API result conversions now handle null error payloads with a generic problem detail. Error-mapped overloads use HTTP 500 when no error kind is available.
+
 ## Version 1.3.1
 
 ### Added
@@ -19,4 +30,4 @@ Notable changes to this project are documented here. Changes under **Unreleased*
 ### Notes
 
 - The parameterless Minimal API `ToResult()` returns a 400 problem response for failures, including `Error` values. Specialized created, accepted, and no-content overloads map `ErrorKind` to HTTP status codes.
-- The parameterless Minimal API `Result<T, Error>.ToCreatedResult()` currently returns 200 OK on success. Use its location-taking overload for a 201 Created response.
+- In this release, the parameterless Minimal API `Result<T, Error>.ToCreatedResult()` returns 200 OK on success; this is changed under Unreleased.

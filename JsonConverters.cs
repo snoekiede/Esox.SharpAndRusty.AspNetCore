@@ -93,27 +93,18 @@ public class OptionJsonConverter<T> : JsonConverter<object>
 
     public override void Write(Utf8JsonWriter writer, object value, JsonSerializerOptions options)
     {
-        // Use reflection to check the type and get the value
-        var valueType = value.GetType();
-        if (valueType.IsGenericType)
+        switch (value)
         {
-            var genericType = valueType.GetGenericTypeDefinition();
-            if (genericType == typeof(Option<>.Some))
-            {
-                // Get the Value property
-                var valueProperty = valueType.GetProperty("Value");
-                var innerValue = valueProperty?.GetValue(value);
-                JsonSerializer.Serialize(writer, innerValue, options);
-                return;
-            }
-            else if (genericType == typeof(Option<>.None))
-            {
+            case null:
+            case Option<T>.None:
                 writer.WriteNullValue();
-                return;
-            }
+                break;
+            case Option<T>.Some some:
+                JsonSerializer.Serialize(writer, some.Value, options);
+                break;
+            default:
+                throw new JsonException("Value is not a valid Option type.");
         }
-
-        throw new JsonException("Value is not a valid Option type.");
     }
 }
 

@@ -7,6 +7,52 @@ namespace Esox.SharpAndRusty.AspNetCore.MinimalApi.Tests;
 
 public class HttpExtendedResultExtensionsTests
 {
+    [Theory]
+    [InlineData(null, "An error occurred.")]
+    [InlineData("failure", "failure")]
+    public void ExtendedResult_WithNullableError_UsesExpectedProblemDetail(string? error, string expectedDetail)
+    {
+        var result = ExtendedResult<int, string?>.Err(error);
+        var unit = ExtendedResult<Unit, string?>.Err(error);
+        var responses = new (IResult Result, int Status)[]
+        {
+            (result.ToResult(), StatusCodes.Status400BadRequest),
+            (result.ToResult(StatusCodes.Status422UnprocessableEntity), StatusCodes.Status422UnprocessableEntity),
+            (result.ToCreatedResult("/resource", StatusCodes.Status409Conflict), StatusCodes.Status409Conflict),
+            (unit.ToNoContentResult(StatusCodes.Status503ServiceUnavailable), StatusCodes.Status503ServiceUnavailable)
+        };
+
+        foreach (var (response, status) in responses)
+        {
+            var problem = Assert.IsType<ProblemHttpResult>(response);
+            Assert.Equal(status, problem.StatusCode);
+            Assert.Equal(expectedDetail, problem.ProblemDetails.Detail);
+        }
+    }
+
+    [Fact]
+    public void ExtendedResult_WithNullErrorObject_UsesGenericProblem()
+    {
+        var result = ExtendedResult<int, Error>.Err(null!);
+        var unit = ExtendedResult<Unit, Error>.Err(null!);
+        var badRequest = Assert.IsType<ProblemHttpResult>(result.ToResult());
+        Assert.Equal(StatusCodes.Status400BadRequest, badRequest.StatusCode);
+        Assert.Equal("An error occurred.", badRequest.ProblemDetails.Detail);
+
+        IResult[] responses =
+        [
+            result.ToCreatedResult(value => $"/resource/{value}"),
+            result.ToAcceptedResult(),
+            unit.ToNoContentResult()
+        ];
+        foreach (var response in responses)
+        {
+            var problem = Assert.IsType<ProblemHttpResult>(response);
+            Assert.Equal(StatusCodes.Status500InternalServerError, problem.StatusCode);
+            Assert.Equal("An error occurred.", problem.ProblemDetails.Detail);
+        }
+    }
+
     [Fact]
     public void ExtendedResult_ToResult_ReturnsOkForSuccess()
     {

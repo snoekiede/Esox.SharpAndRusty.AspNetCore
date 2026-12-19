@@ -120,10 +120,12 @@ app.MapGet("/users/{id:int}", (int id, UserService users) =>
 
 app.MapPost("/users", (CreateUserDto dto, UserService users) =>
     users.CreateUser(dto).ToCreatedResult(user => $"/users/{user.Id}"));
-    // ExtendedResult<User, Error>: 201 Created or an ErrorKind-mapped problem response
+    // Result<User, Error> or ExtendedResult<User, Error>: 201 Created or an ErrorKind-mapped problem response
 ```
 
-`ToResult()` returns 200 for success and 400 for failure, including when the error is an `Error`. Generic overloads also accept an explicit error status code or success and error callbacks. `ToCreatedResult`, `ToAcceptedResult`, and `ToNoContentResult` provide additional response shapes; overloads specialized for `Error` use its `ErrorKind` to map failures to problem details. In particular, the parameterless `Result<T, Error>.ToCreatedResult()` currently returns 200 OK on success, despite its name; use the location-taking overload for a 201 Created response.
+`ToResult()` returns 200 for success and 400 for failure, including when the error is an `Error`. Generic overloads also accept an explicit error status code or success and error callbacks. `ToCreatedResult`, `ToAcceptedResult`, and `ToNoContentResult` provide additional response shapes; overloads specialized for `Error` use its `ErrorKind` to map failures to problem details. The parameterless `Result<T, Error>.ToCreatedResult()` returns 201 Created without a Location header; use the location-selector overload to include one.
+
+Generic Minimal API problem responses include the error's `ToString()` value in their public detail; a null error uses `An error occurred.`. Use the `ToResult` callback overload to supply a safe response when errors can contain sensitive information. For `Error`-mapped created, accepted, and no-content responses, a null error produces a generic 500 response because there is no error kind to map.
 
 The Minimal API and MVC extensions have some matching method signatures. Import only the extension namespace appropriate for the code using those methods to avoid ambiguous calls: `Esox.SharpAndRusty.AspNetCore.MinimalApi` for `IResult`, or `Esox.SharpAndRusty.AspNetCore` for `IActionResult`.
 
@@ -131,7 +133,34 @@ The Minimal API and MVC extensions have some matching method signatures. Import 
 
 ## JSON Serialization
 
-When returning functional types directly from API endpoints, they serialize cleanly to JSON:
+`AddSharpAndRusty()` registers this package's **unwrapped** converters for MVC and Minimal API JSON by default. Core 2.0 also offers an opt-in **tagged union** format:
+
+| Value | ASP.NET Core converters | Core 2.0 converter |
+|-------|-------------------------|--------------------|
+| `Some(42)` | `42` | `{"case":"some","value":42}` |
+| `None` | `null` | `{"case":"none"}` |
+| `Some(null)` | `null` (reads back as `None`) | `{"case":"some","value":null}` |
+| `Ok(42)` | `42` | `{"case":"ok","value":42}` |
+| `Err(...)` | throws `JsonException` | tagged error value |
+
+An outer null option reference writes JSON `null` with either strategy. The unwrapped converter reads JSON `null` as `None`, so it cannot round-trip `Some(null)` or an outer null reference. The Result and ExtendedResult converters read values as `Ok`; use a tagged format if error states must round-trip.
+
+To choose the core tagged format for both MVC and Minimal APIs, disable the ASP.NET Core converters and register the core factory:
+
+```csharp
+using Esox.SharpAndRusty.AspNetCore;
+using Esox.SharpAndRusty.Json;
+
+builder.Services.AddSharpAndRusty(options => options.EnableJsonConverters = false);
+builder.Services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(options =>
+    options.JsonSerializerOptions.Converters.Add(new EsoxJsonConverterFactory()));
+builder.Services.Configure<Microsoft.AspNetCore.Http.Json.JsonOptions>(options =>
+    options.SerializerOptions.Converters.Add(new EsoxJsonConverterFactory()));
+```
+
+Converter order matters: the first compatible converter registered in the options wins. For standalone `JsonSerializer` calls, configure the desired converter in the options passed to that call; ASP.NET Core service configuration does not apply to them. The core factory uses reflection and is not suitable for Native AOT or trimming; see the core package documentation for closed converters and source-generated contexts. Treat serialized errors and metadata as potentially sensitive.
+
+The following examples use the default ASP.NET Core converters.
 
 ### Option<T> Serialization
 
@@ -414,27 +443,16 @@ return error.ToProblemDetails();
 ```
 
 ```json
-// HTTP Response: 404 Not Found
+// HTTP Response: 404 Not Found (detail depends on the error's full message)
 {
-  "type": "https://tools.ietf.org/html/rfc7231#section-6.5.4",
+  "type": "about:blank",
   "title": "Not Found",
   "status": 404,
-  "detail": "User not found: Database query returned no results",
-  "instance": "/api/users/123",
-  "errors": [
-    {
-      "message": "User not found",
-      "kind": "NotFound"
-    },
-    {
-      "message": "Database query returned no results",
-      "kind": "NotFound"
-    }
-  ],
-  "traceId": "0HM7...",
-  "requestId": "0HM7..."
+  "detail": "..."
 }
 ```
+
+Error messages from the causal chain are included in `detail`, but arbitrary error metadata is not exposed. The exception middleware explicitly adds the request path as `instance`, the request trace identifier as `trace_id`, and, when configured, a `stackTrace` extension. Error messages and stack traces can contain sensitive information; enable exception details and stack traces only in trusted environments.
 
 ---
 
@@ -476,7 +494,7 @@ app.UseResultMiddleware(new ResultMiddlewareOptions
     // Only handle specific exceptions
     HandleException = ex => ex is not OperationCanceledException,
     
-    // Add custom metadata
+    // Add internal error metadata (not automatically included in responses)
     CustomMetadataProvider = (context, error) => error
         .WithMetadata("user_id", context.User?.FindFirst("sub")?.Value)
         .WithMetadata("tenant_id", context.Request.Headers["X-Tenant-Id"].FirstOrDefault())
@@ -492,13 +510,15 @@ app.UseResultMiddleware(new ResultMiddlewareOptions
 5. **Logs errors** using `ILogger`
 6. **Returns JSON** in RFC 7807 format
 
+If the response has already started, the middleware logs and rethrows handled exceptions rather than changing the response. It also rethrows cancellation exceptions when the request has been aborted. Before writing an error response, it clears any unstarted response.
+
 ---
 
 ## Model Binding
 
 ### Option<T> Binding
 
-The library provides automatic model binding for `Option<T>`, treating missing values as `None` instead of validation errors. Invalid values preserve the inner binder's model-state errors so malformed input is not silently accepted:
+The library provides automatic model binding for `Option<T>`, treating missing values as `None` instead of validation errors. Invalid values preserve the inner binder's model-state errors so malformed input is not silently accepted. Errors from other parameters do not prevent an absent optional value from binding as `None`:
 
 ```csharp
 [HttpGet]
@@ -912,7 +932,7 @@ app.UseResultMiddleware(new ResultMiddlewareOptions
     // Filter exceptions
     HandleException = ex => ex is not OperationCanceledException,
     
-    // Add custom metadata
+    // Add internal error metadata (not automatically included in responses)
     CustomMetadataProvider = (context, error) =>
     {
         return error

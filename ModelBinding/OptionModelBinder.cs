@@ -37,6 +37,7 @@ public class OptionModelBinder : IModelBinder
             null, // bindingInfo
             bindingContext.ModelName);
 
+        var initialErrorCount = innerContext.ModelState.ErrorCount;
         await _innerBinder.BindModelAsync(innerContext);
 
         if (innerContext.Result.IsModelSet)
@@ -51,17 +52,8 @@ public class OptionModelBinder : IModelBinder
 
             bindingContext.Result = ModelBindingResult.Success(someInstance);
         }
-        else if (innerContext.ModelState.ErrorCount > 0)
+        else if (innerContext.ModelState.ErrorCount > initialErrorCount)
         {
-            // Preserve validation and conversion errors from the inner binder.
-            foreach (var modelState in innerContext.ModelState)
-            {
-                foreach (var error in modelState.Value.Errors)
-                {
-                    bindingContext.ModelState.AddModelError(modelState.Key, error.ErrorMessage);
-                }
-            }
-
             bindingContext.Result = ModelBindingResult.Failed();
         }
         else
