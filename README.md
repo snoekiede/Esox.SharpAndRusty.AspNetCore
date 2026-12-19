@@ -1,22 +1,20 @@
 # Esox.SharpAndRusty.AspNetCore
 
-[![Build Status](https://img.shields.io/badge/build-passing-brightgreen)](https://github.com/snoekiede/Esox.SharpAndRusty.AspNetCore)
-[![Tests](https://img.shields.io/badge/tests-579%20passing-brightgreen)](https://github.com/snoekiede/Esox.SharpAndRusty.AspNetCore)
-[![Security](https://img.shields.io/badge/vulnerabilities-0-brightgreen)](https://github.com/snoekiede/Esox.SharpAndRusty.AspNetCore)
-[![.NET](https://img.shields.io/badge/.NET-8%20%7C%209%20%7C%2010-512BD4)](https://dotnet.microsoft.com/)
+[![.NET](https://img.shields.io/badge/.NET-8%20%7C%209%20%7C%2010%20%7C%2011-512BD4)](https://dotnet.microsoft.com/)
 
-ASP.NET Core integration for **Esox.SharpAndRusty** functional types (`Option`, `Result`, `Either`, `Validation`).
+ASP.NET Core integration for **Esox.SharpAndRusty** functional types (`Option`, `Result`, `ExtendedResult`, `Either`, `Validation`).
 
 ## Features
 
 - ✅ **Action Result Conversions** - Convert `Result`/`ExtendedResult`/`Option`/`Either`/`Validation` to `IActionResult`
+- ✅ **Minimal API Result Conversions** - Convert `Result` and `ExtendedResult` to `IResult`
 - ✅ **RFC 7807 ProblemDetails** - Automatic conversion of `Error` types to standardized problem details
 - ✅ **Model Binding** - Bind `Option<T>` from request parameters/body with full type support
 - ✅ **Global Error Handling** - Middleware for catching exceptions and converting to ProblemDetails
 - ✅ **Automatic Status Codes** - ErrorKind automatically maps to appropriate HTTP status codes
 - ✅ **Validation Integration** - `Validation<T, E>` converts to ValidationProblemDetails
 - ✅ **JSON Serialization** - Clean serialization of `Option<T>`, `Result<T,E>`, and `ExtendedResult<T,E>` in API responses
-- ✅ **Comprehensive Testing** - 579 total test executions in the latest verified run; all 579 passing across .NET 8, 9, and 10
+- ✅ **Comprehensive Testing** - Tests run across .NET 8, 9, 10, and 11
 
 ## Why Use This Library?
 
@@ -109,6 +107,26 @@ public class UsersController : ControllerBase
 }
 ```
 
+### 4. Use in Minimal APIs
+
+Import `Esox.SharpAndRusty.AspNetCore.MinimalApi` to use the `IResult` extensions:
+
+```csharp
+using Esox.SharpAndRusty.AspNetCore.MinimalApi;
+using Esox.SharpAndRusty.Types;
+
+app.MapGet("/users/{id:int}", (int id, UserService users) =>
+    users.GetUser(id).ToResult()); // Result<User, Error>: 200 OK or 400 Bad Request
+
+app.MapPost("/users", (CreateUserDto dto, UserService users) =>
+    users.CreateUser(dto).ToCreatedResult(user => $"/users/{user.Id}"));
+    // ExtendedResult<User, Error>: 201 Created or an ErrorKind-mapped problem response
+```
+
+`ToResult()` returns 200 for success and 400 for failure, including when the error is an `Error`. Generic overloads also accept an explicit error status code or success and error callbacks. `ToCreatedResult`, `ToAcceptedResult`, and `ToNoContentResult` provide additional response shapes; overloads specialized for `Error` use its `ErrorKind` to map failures to problem details. In particular, the parameterless `Result<T, Error>.ToCreatedResult()` currently returns 200 OK on success, despite its name; use the location-taking overload for a 201 Created response.
+
+The Minimal API and MVC extensions have some matching method signatures. Import only the extension namespace appropriate for the code using those methods to avoid ambiguous calls: `Esox.SharpAndRusty.AspNetCore.MinimalApi` for `IResult`, or `Esox.SharpAndRusty.AspNetCore` for `IActionResult`.
+
 ---
 
 ## JSON Serialization
@@ -173,7 +191,7 @@ public ExtendedResult<UserDetails, Error> GetUserDetails(int id)
 // Error response: Throws JsonException (extended results should typically be converted to IActionResult)
 ```
 
-**Note:** `Result<T,E>` and `ExtendedResult<T,E>` in error states cannot be serialized and will throw `JsonException`. For API responses, convert them to `IActionResult` using `.ToActionResult()` instead.
+**Note:** `Result<T,E>` and `ExtendedResult<T,E>` in error states cannot be serialized and will throw `JsonException`. For API responses, convert them to `IActionResult` using `.ToActionResult()` or to `IResult` using the Minimal API extensions instead.
 
 ---
 
@@ -1014,9 +1032,7 @@ This change provides:
 
 | Metric | Status |
 |--------|--------|
-| Build | ✅ Passing |
-| Tests | ✅ 579/579 passing |
-| Vulnerabilities | ✅ 0 found |
+| Tests | Latest verified run: 208 passing per framework (832 executions total) |
 | Target Frameworks | .NET 8.0, 9.0, 10.0, 11.0 |
 | Code Coverage | Covered by the test suite; generate reports with `coverlet` |
 | Documentation | Complete |
@@ -1069,6 +1085,7 @@ dotnet test
 ## Documentation
 
 - **[README.md](README.md)** - This file, comprehensive library documentation
+- **[CHANGELOG.md](CHANGELOG.md)** - Notable changes and release notes
 - **[COMPILATION_FIXES.md](Esox.SharpAndRusty.AspNetCore.Tests/COMPILATION_FIXES.md)** - Build status and troubleshooting
 - **[TEST_DOCUMENTATION.md](Esox.SharpAndRusty.AspNetCore.Tests/TEST_DOCUMENTATION.md)** - Complete test suite documentation
 
