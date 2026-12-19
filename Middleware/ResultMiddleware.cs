@@ -36,10 +36,20 @@ public class ResultMiddleware
         {
             await _next(context);
         }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception ex) when (_options.HandleException(ex))
         {
             _logger.LogError(ex, "Unhandled exception occurred");
 
+            if (context.Response.HasStarted)
+            {
+                throw;
+            }
+
+            context.Response.Clear();
             await HandleExceptionAsync(context, ex);
         }
     }
@@ -67,6 +77,11 @@ public class ResultMiddleware
 
         var problemDetails = error.ToProblemDetailsObject();
         problemDetails.Instance = context.Request.Path;
+        problemDetails.Extensions["trace_id"] = context.TraceIdentifier;
+        if (_options.IncludeStackTrace && error.StackTrace != null)
+        {
+            problemDetails.Extensions["stackTrace"] = error.StackTrace;
+        }
 
         context.Response.ContentType = "application/problem+json";
         context.Response.StatusCode = problemDetails.Status ?? StatusCodes.Status500InternalServerError;
@@ -93,10 +108,10 @@ public class ResultMiddlewareOptions
     public bool IncludeStackTrace { get; set; } = false;
 
     /// <summary>
-    /// Gets or sets whether exception messages are included in error responses (default: true).
+    /// Gets or sets whether exception messages are included in error responses (default: false).
     /// Disable this in production to avoid exposing sensitive exception details.
     /// </summary>
-    public bool IncludeExceptionDetails { get; set; } = true;
+    public bool IncludeExceptionDetails { get; set; } = false;
 
     /// <summary>
     /// Gets or sets whether to include file information in stack traces (default: false).
@@ -114,7 +129,7 @@ public class ResultMiddlewareOptions
     public Func<Exception, bool> HandleException { get; set; } = _ => true;
 
     /// <summary>
-    /// Gets or sets a function to add custom metadata to errors.
+    /// Gets or sets a function to add custom metadata to errors. Metadata is not automatically exposed in responses.
     /// </summary>
     public Func<HttpContext, Error, Error>? CustomMetadataProvider { get; set; }
 

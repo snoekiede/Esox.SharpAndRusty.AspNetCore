@@ -52,14 +52,10 @@ public static class ProblemDetailsExtensions
             var problemDetails = new ProblemDetails
             {
                 Title = error.Kind.ToTitle(),
-                Detail = error.GetFullMessage(),
+                Detail = GetErrorMessages(error),
                 Status = error.Kind.ToStatusCode(),
                 Type = error.Kind.ToRfc7807Type()
             };
-
-            // Note: ASP.NET Core 2.3.9 ProblemDetails doesn't have Extensions property
-            // If you need to include error chains and metadata, upgrade to a newer ASP.NET Core version
-            // or use a custom ProblemDetails class that inherits from the base
 
             return problemDetails;
         }
@@ -123,50 +119,25 @@ public static class ProblemDetailsExtensions
         }
 
         /// <summary>
-        /// Maps an ErrorKind to an RFC 7807 problem type URI.
+        /// Returns the generic RFC problem type URI for an ErrorKind.
         /// </summary>
         /// <param name="kind">The error kind.</param>
-        /// <returns>A problem type URI.</returns>
+        /// <returns>The URI about:blank.</returns>
         public string ToRfc7807Type()
         {
-            var kebabCase = kind.ToString()
-                .Select((c, i) => i > 0 && char.IsUpper(c) ? $"-{char.ToLower(c)}" : char.ToLower(c).ToString())
-                .Aggregate((a, b) => a + b);
-
-            return $"https://tools.ietf.org/html/rfc7231#section-6.{kind.ToStatusCode() / 100}.{kind.ToStatusCode() % 100}";
+            return "about:blank";
         }
     }
 
-
-
-
-
-
-    
-
-    private static List<object> GetErrorChain(Error error)
+    private static string GetErrorMessages(Error error)
     {
-        var chain = new List<object>();
-        var current = error;
-
-        while (current != null)
+        var messages = new List<string>();
+        for (Error? current = error; current != null; current = current.Source)
         {
-            var errorInfo = new Dictionary<string, object>
-            {
-                ["message"] = current.Message,
-                ["kind"] = current.Kind.ToString()
-            };
-
-            if (current.StackTrace != null)
-            {
-                errorInfo["stackTrace"] = current.StackTrace;
-            }
-
-            chain.Add(errorInfo);
-            current = current.Source;
+            messages.Add($"{current.Kind}: {current.Message}");
         }
 
-        return chain;
+        return string.Join(Environment.NewLine, messages);
     }
 }
 

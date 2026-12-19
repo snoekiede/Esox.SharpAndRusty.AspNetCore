@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Esox.SharpAndRusty.Types;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Esox.SharpAndRusty.AspNetCore.Tests;
 
@@ -17,6 +19,36 @@ public class JsonConvertersTests
     }
 
     #region Option<T> Serialization
+
+    [Fact]
+    public void Option_NullReference_SerializesToNull()
+    {
+        Option<string>? option = null;
+
+        Assert.Equal("null", JsonSerializer.Serialize(option, _options));
+        Assert.Equal("{\"Value\":null}", JsonSerializer.Serialize(new NullableOptionContainer { Value = null }, _options));
+    }
+
+    [Fact]
+    public void Option_SomeNull_SerializesToNull_AndDeserializesAsNone()
+    {
+        Option<string?> option = new Option<string?>.Some(null);
+
+        var json = JsonSerializer.Serialize(option, _options);
+
+        Assert.Equal("null", json);
+        Assert.IsType<Option<string?>.None>(JsonSerializer.Deserialize<Option<string?>>(json, _options));
+    }
+
+    [Fact]
+    public void Option_Writer_WithMismatchedOptionType_ThrowsJsonException()
+    {
+        var converter = new OptionJsonConverter<int>();
+        using var stream = new MemoryStream();
+        using var writer = new Utf8JsonWriter(stream);
+
+        Assert.Throws<JsonException>(() => converter.Write(writer, new Option<string>.Some("invalid"), _options));
+    }
 
     [Fact]
     public void Option_Some_SerializesToValue()
@@ -257,6 +289,48 @@ public class JsonConvertersTests
 
     #region Integration Tests
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AddSharpAndRusty_JsonConverterSelection_ConfiguresMvcAndHttp(bool useCore)
+    {
+        var services = new ServiceCollection();
+        services.AddSharpAndRusty(options => options.EnableJsonConverters = !useCore);
+        if (useCore)
+        {
+            services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(options =>
+                options.JsonSerializerOptions.Converters.Add(new Esox.SharpAndRusty.Json.EsoxJsonConverterFactory()));
+            services.Configure<Microsoft.AspNetCore.Http.Json.JsonOptions>(options =>
+                options.SerializerOptions.Converters.Add(new Esox.SharpAndRusty.Json.EsoxJsonConverterFactory()));
+        }
+        using var provider = services.BuildServiceProvider();
+        var mvc = provider.GetRequiredService<IOptions<Microsoft.AspNetCore.Mvc.JsonOptions>>().Value.JsonSerializerOptions;
+        var http = provider.GetRequiredService<IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>().Value.SerializerOptions;
+
+        foreach (var options in new[] { mvc, http })
+        {
+            Option<int> some = new Option<int>.Some(42);
+            Option<string?> someNull = new Option<string?>.Some(null);
+            Option<string?> none = new Option<string?>.None();
+            Assert.Equal(useCore ? "{\"case\":\"some\",\"value\":42}" : "42", JsonSerializer.Serialize(some, options));
+            Assert.Equal(useCore ? "{\"case\":\"some\",\"value\":null}" : "null", JsonSerializer.Serialize(someNull, options));
+            Assert.Equal(useCore ? "{\"case\":\"none\"}" : "null", JsonSerializer.Serialize(none, options));
+            Assert.Equal(useCore ? "{\"case\":\"ok\",\"value\":42}" : "42", JsonSerializer.Serialize(Result<int, string>.Ok(42), options));
+            var error = Result<int, string>.Err("invalid");
+            if (useCore)
+            {
+                var errorJson = JsonSerializer.Serialize(error, options);
+                Assert.Equal("{\"case\":\"err\",\"value\":\"invalid\"}", errorJson);
+                Assert.Equal(error, JsonSerializer.Deserialize<Result<int, string>>(errorJson, options));
+                Assert.IsType<Option<string?>.Some>(JsonSerializer.Deserialize<Option<string?>>(JsonSerializer.Serialize(someNull, options), options));
+            }
+            else
+            {
+                Assert.Throws<JsonException>(() => JsonSerializer.Serialize(error, options));
+            }
+        }
+    }
+
     [Fact]
     public void Complex_Object_With_Option_SerializesCorrectly()
     {
@@ -308,5 +382,10 @@ public class OptionContainer
 {
     public string Name { get; set; } = string.Empty;
     public Option<string> Email { get; set; } = new Option<string>.None();
+}
+
+public class NullableOptionContainer
+{
+    public Option<string>? Value { get; set; }
 }
 

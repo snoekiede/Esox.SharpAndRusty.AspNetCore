@@ -3,6 +3,9 @@ using Esox.SharpAndRusty.Types;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Binders;
+using Microsoft.Extensions.Logging.Abstractions;
+using System.Globalization;
 
 namespace Esox.SharpAndRusty.AspNetCore.Tests.ModelBinding;
 
@@ -91,7 +94,80 @@ public class OptionModelBinderTests
 
         // Assert
         Assert.False(context.Result.IsModelSet);
-        Assert.True(context.ModelState.ErrorCount > 0);
+        Assert.Same(context.ActionContext.ModelState, context.ModelState);
+        Assert.Equal(1, context.ModelState.ErrorCount);
+        var error = Assert.Single(context.ModelState["test"]!.Errors);
+        Assert.Equal("The value is invalid.", error.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task BindModelAsync_WhenUnrelatedParameterHasError_ReturnsNone()
+    {
+        var binder = new OptionModelBinder(new TestModelBinder(null, fail: true));
+        var context = CreateModelBindingContext<Option<string>>();
+        context.ModelName = "author";
+        context.ModelState.AddModelError("page", "The value 'abc' is not valid.");
+
+        await binder.BindModelAsync(context);
+
+        Assert.True(context.Result.IsModelSet);
+        Assert.IsType<Option<string>.None>(context.Result.Model);
+        Assert.Equal(1, context.ModelState.ErrorCount);
+        Assert.Equal("The value 'abc' is not valid.", Assert.Single(context.ModelState["page"]!.Errors).ErrorMessage);
+    }
+
+    [Fact]
+    public async Task BindModelAsync_WithInvalidPageAndMissingAuthor_LeavesAuthorAsNone()
+    {
+        var context = CreateModelBindingContext<Option<string>>();
+        context.HttpContext.Request.QueryString = new QueryString("?page=abc");
+        context.ValueProvider = new QueryStringValueProvider(
+            BindingSource.Query, context.HttpContext.Request.Query, CultureInfo.InvariantCulture);
+        context.ModelName = "author";
+        var metadataProvider = new EmptyModelMetadataProvider();
+        var pageContext = DefaultModelBindingContext.CreateBindingContext(
+            context.ActionContext, context.ValueProvider, metadataProvider.GetMetadataForType(typeof(int)), null, "page");
+        var pageBinder = new SimpleTypeModelBinder(typeof(int), NullLoggerFactory.Instance);
+        var authorBinder = new OptionModelBinder(new SimpleTypeModelBinder(typeof(string), NullLoggerFactory.Instance));
+
+        await pageBinder.BindModelAsync(pageContext);
+        await authorBinder.BindModelAsync(context);
+
+        Assert.False(pageContext.Result.IsModelSet);
+        Assert.Single(context.ModelState["page"]!.Errors);
+        Assert.Equal(1, context.ModelState.ErrorCount);
+        Assert.True(context.Result.IsModelSet);
+        Assert.IsType<Option<string>.None>(context.Result.Model);
+    }
+
+    [Fact]
+    public async Task BindModelAsync_WhenExistingErrorHasSameKey_ReturnsNone()
+    {
+        var binder = new OptionModelBinder(new TestModelBinder(null, fail: true));
+        var context = CreateModelBindingContext<Option<string>>();
+        context.ModelState.AddModelError("test", "Existing error.");
+
+        await binder.BindModelAsync(context);
+
+        Assert.True(context.Result.IsModelSet);
+        Assert.IsType<Option<string>.None>(context.Result.Model);
+        Assert.Equal("Existing error.", Assert.Single(context.ModelState["test"]!.Errors).ErrorMessage);
+    }
+
+    [Fact]
+    public async Task BindModelAsync_WhenInnerBinderAddsNestedException_PreservesOriginalErrors()
+    {
+        var exception = new InvalidOperationException("Nested binding failed.");
+        var binder = new OptionModelBinder(new ErrorModelBinder("test.Name", exception));
+        var context = CreateModelBindingContext<Option<Person>>();
+        context.ModelState.AddModelError("page", "Existing error.");
+
+        await binder.BindModelAsync(context);
+
+        Assert.False(context.Result.IsModelSet);
+        Assert.Equal(2, context.ModelState.ErrorCount);
+        Assert.Equal("Existing error.", Assert.Single(context.ModelState["page"]!.Errors).ErrorMessage);
+        Assert.Same(exception, Assert.Single(context.ModelState["test.Name"]!.Errors).Exception);
     }
 
     [Fact]
@@ -168,10 +244,20 @@ public class OptionModelBinderTests
             ModelMetadata = modelMetadata,
             ModelName = "test",
             ValueProvider = new CompositeValueProvider(),
-            ModelState = new ModelStateDictionary()
+            ModelState = actionContext.ModelState
         };
 
         return bindingContext;
+    }
+
+    private class ErrorModelBinder(string key, Exception exception) : IModelBinder
+    {
+        public Task BindModelAsync(ModelBindingContext bindingContext)
+        {
+            bindingContext.ModelState.AddModelError(key, exception, bindingContext.ModelMetadata);
+            bindingContext.Result = ModelBindingResult.Failed();
+            return Task.CompletedTask;
+        }
     }
 
     private class TestModelBinder(object? value, bool fail = false, string? error = null) : IModelBinder

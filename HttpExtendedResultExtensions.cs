@@ -25,7 +25,7 @@ namespace Esox.SharpAndRusty.AspNetCore.MinimalApi
             {
                 return result.Match<IResult>(
                     success: value => Results.Ok(value),
-                    failure: error => Results.Problem(detail: error.ToString(), statusCode: errorStatusCode)
+                    failure: error => Results.Problem(detail: HttpProblemResults.DescribeError(error), statusCode: errorStatusCode)
                 );
             }
 
@@ -39,7 +39,7 @@ namespace Esox.SharpAndRusty.AspNetCore.MinimalApi
             {
                 return result.Match<IResult>(
                     success: value => Results.Created(location, value),
-                    failure: error => Results.Problem(detail: error.ToString(), statusCode: errorStatusCode)
+                    failure: error => Results.Problem(detail: HttpProblemResults.DescribeError(error), statusCode: errorStatusCode)
                 );
             }
 
@@ -68,7 +68,7 @@ namespace Esox.SharpAndRusty.AspNetCore.MinimalApi
             {
                 return result.Match<IResult>(
                     success: value => Results.Ok(value),
-                    failure: error => Results.Problem(detail: error.ToString(), statusCode: StatusCodes.Status400BadRequest)
+                    failure: error => Results.Problem(detail: HttpProblemResults.DescribeError(error), statusCode: StatusCodes.Status400BadRequest)
                 );
             }
 
@@ -81,7 +81,7 @@ namespace Esox.SharpAndRusty.AspNetCore.MinimalApi
             {
                 return result.Match<IResult>(
                     success: value => Results.Created(locationSelector(value), value),
-                    failure: error => error.ToResultProblemDetails()
+                    failure: error => HttpProblemResults.FromError(error)
                 );
             }
 
@@ -96,7 +96,7 @@ namespace Esox.SharpAndRusty.AspNetCore.MinimalApi
                     success: value => location is not null
                         ? Results.Accepted(location, value)
                         : Results.Accepted(string.Empty, value),
-                    failure: error => error.ToResultProblemDetails()
+                    failure: error => HttpProblemResults.FromError(error)
                 );
             }
 
@@ -114,7 +114,7 @@ namespace Esox.SharpAndRusty.AspNetCore.MinimalApi
             {
                 return result.Match<IResult>(
                     success: _ => Results.NoContent(),
-                    failure: error => Results.Problem(detail: error.ToString(), statusCode: errorStatusCode)
+                    failure: error => Results.Problem(detail: HttpProblemResults.DescribeError(error), statusCode: errorStatusCode)
                 );
             }
         }
@@ -129,7 +129,7 @@ namespace Esox.SharpAndRusty.AspNetCore.MinimalApi
             {
                 return result.Match<IResult>(
                     success: _ => Results.NoContent(),
-                    failure: error => error.ToResultProblemDetails()
+                    failure: error => HttpProblemResults.FromError(error)
                 );
             }
         }

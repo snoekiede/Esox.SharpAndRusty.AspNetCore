@@ -190,8 +190,7 @@ public class ProblemDetailsExtensionsTests
         var problemDetails = error.ToProblemDetailsObject();
 
         // Assert
-        Assert.NotNull(problemDetails.Type);
-        Assert.Contains("rfc7231", problemDetails.Type);
+        Assert.Equal("about:blank", problemDetails.Type);
     }
 
     [Fact]
@@ -267,31 +266,15 @@ public class ProblemDetailsExtensionsTests
 
     #region ErrorKind.ToRfc7807Type Tests
 
-    [Fact]
-    public void ErrorKind_ToRfc7807Type_ReturnsValidUri()
+    [Theory]
+    [InlineData(ErrorKind.NotFound)]
+    [InlineData(ErrorKind.InvalidInput)]
+    [InlineData(ErrorKind.Interrupted)]
+    [InlineData(ErrorKind.ResourceExhausted)]
+    [InlineData(ErrorKind.Other)]
+    public void ErrorKind_ToRfc7807Type_ReturnsAboutBlank(ErrorKind kind)
     {
-        // Arrange
-        var kind = ErrorKind.NotFound;
-
-        // Act
-        var type = kind.ToRfc7807Type();
-
-        // Assert
-        Assert.NotNull(type);
-        Assert.Contains("rfc7231", type);
-    }
-
-    [Fact]
-    public void ErrorKind_ToRfc7807Type_IncludesStatusCodeInfo()
-    {
-        // Arrange
-        var kind = ErrorKind.InvalidInput;
-
-        // Act
-        var type = kind.ToRfc7807Type();
-
-        // Assert
-        Assert.Contains("rfc7231", type);
+        Assert.Equal("about:blank", kind.ToRfc7807Type());
     }
 
     #endregion
@@ -310,20 +293,30 @@ public class ProblemDetailsExtensionsTests
     #region Edge Cases
 
     [Fact]
-    public void Error_WithMetadata_ToProblemDetails_IncludesMetadata()
+    public void Error_WithMetadata_ToProblemDetails_DoesNotExposeMetadata()
     {
-        // Arrange
         var error = Error.New("Invalid", ErrorKind.InvalidInput)
-            .WithMetadata("field", "email")
-            .WithMetadata("value", "invalid-email");
+            .WithMetadata("secret", "private-value")
+            .WithContext("Request failed")
+            .WithMetadata("trace_id", "untrusted-trace");
 
-        // Act
-        var actionResult = error.ToProblemDetails();
+        var problemDetails = error.ToProblemDetailsObject();
+        var mvcResult = Assert.IsType<ObjectResult>(error.ToProblemDetails());
+        var mvcProblem = Assert.IsType<ProblemDetails>(mvcResult.Value);
+        var httpResult = Assert.IsType<Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>(error.ToResultProblemDetails());
 
-        // Assert
-        var objectResult = Assert.IsType<ObjectResult>(actionResult);
-        var problemDetails = Assert.IsType<ProblemDetails>(objectResult.Value);
-        Assert.NotNull(problemDetails.Detail);
+        Assert.Empty(problemDetails.Extensions);
+        Assert.Empty(mvcProblem.Extensions);
+        Assert.Empty(httpResult.ProblemDetails.Extensions);
+        Assert.Contains("Invalid", problemDetails.Detail);
+        Assert.Contains("Request failed", problemDetails.Detail);
+        Assert.DoesNotContain("private-value", System.Text.Json.JsonSerializer.Serialize(problemDetails));
+        Assert.DoesNotContain("untrusted-trace", System.Text.Json.JsonSerializer.Serialize(problemDetails));
+        Assert.DoesNotContain("private-value", System.Text.Json.JsonSerializer.Serialize(mvcProblem));
+        Assert.DoesNotContain("private-value", System.Text.Json.JsonSerializer.Serialize(httpResult.ProblemDetails));
+        Assert.Equal("about:blank", mvcProblem.Type);
+        Assert.Equal("about:blank", httpResult.ProblemDetails.Type);
+        Assert.Equal(StatusCodes.Status400BadRequest, httpResult.StatusCode);
     }
 
     [Fact]

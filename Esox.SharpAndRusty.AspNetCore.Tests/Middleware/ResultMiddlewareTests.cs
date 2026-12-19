@@ -1,8 +1,11 @@
 using Esox.SharpAndRusty.AspNetCore.Middleware;
 using Esox.SharpAndRusty.Types;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+using System.Text;
 using System.Text.Json;
 
 namespace Esox.SharpAndRusty.AspNetCore.Tests.Middleware;
@@ -93,7 +96,8 @@ public class ResultMiddlewareTests
         // Arrange
         Task Next(HttpContext _) => throw new InvalidOperationException("Test error");
         var logger = new TestLogger<ResultMiddleware>();
-        var middleware = new ResultMiddleware(Next, logger);
+        var options = new ResultMiddlewareOptions { IncludeExceptionDetails = true };
+        var middleware = new ResultMiddleware(Next, logger, options);
         var context = new DefaultHttpContext
         {
             Response =
@@ -109,6 +113,97 @@ public class ResultMiddlewareTests
         Assert.Equal(StatusCodes.Status400BadRequest, context.Response.StatusCode);
         Assert.Equal("application/problem+json", context.Response.ContentType);
         Assert.True(logger.ErrorLogged);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_WhenResponseHasStarted_RethrowsWithoutChangingResponse()
+    {
+        var exception = new InvalidOperationException("streaming failed");
+        Task Next(HttpContext _) => throw exception;
+        var logger = new TestLogger<ResultMiddleware>();
+        var middleware = new ResultMiddleware(Next, logger);
+        var context = new DefaultHttpContext();
+        var body = new MemoryStream(Encoding.UTF8.GetBytes("partial response"));
+        var headers = new HeaderDictionary { ["X-Original"] = "value" };
+        var responseFeature = new Mock<IHttpResponseFeature>();
+        responseFeature.SetupGet(feature => feature.HasStarted).Returns(true);
+        responseFeature.SetupProperty(feature => feature.StatusCode, StatusCodes.Status202Accepted);
+        responseFeature.SetupProperty(feature => feature.Headers, headers);
+        context.Features.Set(responseFeature.Object);
+        context.Response.Body = body;
+
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => middleware.InvokeAsync(context));
+
+        Assert.Same(exception, thrown);
+        Assert.True(logger.ErrorLogged);
+        Assert.Equal(StatusCodes.Status202Accepted, context.Response.StatusCode);
+        Assert.Equal("value", context.Response.Headers["X-Original"].ToString());
+        Assert.Equal("partial response", Encoding.UTF8.GetString(body.ToArray()));
+    }
+
+    [Fact]
+    public async Task InvokeAsync_WhenResponseHasNotStarted_ClearsPreviousResponse()
+    {
+        var context = new DefaultHttpContext();
+        context.Response.Body = new MemoryStream();
+        context.Response.StatusCode = StatusCodes.Status202Accepted;
+        context.Response.Headers["X-Original"] = "value";
+        await context.Response.WriteAsync("partial response");
+        Task Next(HttpContext _) => throw new InvalidOperationException("failed");
+        var options = new ResultMiddlewareOptions { IncludeExceptionDetails = false };
+        var middleware = new ResultMiddleware(Next, NullLogger<ResultMiddleware>.Instance, options);
+
+        await middleware.InvokeAsync(context);
+
+        Assert.Equal(StatusCodes.Status500InternalServerError, context.Response.StatusCode);
+        Assert.Equal("application/problem+json", context.Response.ContentType);
+        Assert.False(context.Response.Headers.ContainsKey("X-Original"));
+        context.Response.Body.Position = 0;
+        var responseBody = await new StreamReader(context.Response.Body).ReadToEndAsync();
+        using var document = JsonDocument.Parse(responseBody);
+        Assert.True(document.RootElement.TryGetProperty("title", out _));
+        Assert.DoesNotContain("partial response", responseBody);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InvokeAsync_WhenRequestAborted_RethrowsCancellationWithoutHandling(bool taskCanceled)
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        OperationCanceledException exception = taskCanceled
+            ? new TaskCanceledException("request canceled")
+            : new OperationCanceledException("request canceled");
+        Task Next(HttpContext _) => throw exception;
+        var filterCalled = false;
+        var options = new ResultMiddlewareOptions { HandleException = _ => { filterCalled = true; return true; } };
+        var logger = new TestLogger<ResultMiddleware>();
+        var middleware = new ResultMiddleware(Next, logger, options);
+        var context = new DefaultHttpContext { RequestAborted = cancellation.Token };
+
+        var thrown = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => middleware.InvokeAsync(context));
+
+        Assert.Same(exception, thrown);
+        Assert.False(filterCalled);
+        Assert.False(logger.ErrorLogged);
+        Assert.Equal(StatusCodes.Status200OK, context.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_WhenCancellationIsNotFromAbortedRequest_HandlesException()
+    {
+        Task Next(HttpContext _) => throw new OperationCanceledException("operation canceled");
+        var logger = new TestLogger<ResultMiddleware>();
+        var middleware = new ResultMiddleware(Next, logger);
+        var context = new DefaultHttpContext();
+        context.Response.Body = new MemoryStream();
+
+        await middleware.InvokeAsync(context);
+
+        Assert.True(logger.ErrorLogged);
+        Assert.Equal("application/problem+json", context.Response.ContentType);
+        Assert.NotEqual(StatusCodes.Status200OK, context.Response.StatusCode);
     }
 
     [Fact]
@@ -167,6 +262,28 @@ public class ResultMiddlewareTests
         var responseBody = await new StreamReader(context.Response.Body).ReadToEndAsync();
         Assert.DoesNotContain(secret, responseBody, StringComparison.Ordinal);
         Assert.DoesNotContain("StackTrace", responseBody, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InvokeAsync_ExposesStackTraceOnlyWhenConfigured(bool includeStackTrace)
+    {
+        Task Next(HttpContext _) => throw new InvalidOperationException("Test error");
+        var options = new ResultMiddlewareOptions { IncludeStackTrace = includeStackTrace };
+        var middleware = new ResultMiddleware(Next, NullLogger<ResultMiddleware>.Instance, options);
+        var context = new DefaultHttpContext();
+        context.Response.Body = new MemoryStream();
+
+        await middleware.InvokeAsync(context);
+
+        context.Response.Body.Position = 0;
+        using var document = await JsonDocument.ParseAsync(context.Response.Body);
+        Assert.Equal(includeStackTrace, document.RootElement.TryGetProperty("stackTrace", out var stackTrace));
+        if (includeStackTrace)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(stackTrace.GetString()));
+        }
     }
 
     [Fact]
@@ -240,7 +357,37 @@ public class ResultMiddlewareTests
         await middleware.InvokeAsync(context);
 
         // Assert
-        Assert.Equal(StatusCodes.Status400BadRequest, context.Response.StatusCode);
+        Assert.Equal(StatusCodes.Status500InternalServerError, context.Response.StatusCode);
+        context.Response.Body.Position = 0;
+        using var document = await JsonDocument.ParseAsync(context.Response.Body);
+        Assert.Equal("test-trace-id", document.RootElement.GetProperty("trace_id").GetString());
+        Assert.Equal("about:blank", document.RootElement.GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public async Task InvokeAsync_WithCustomMetadata_DoesNotExposeItOrOverrideTraceId()
+    {
+        Task Next(HttpContext _) => throw new InvalidOperationException("Test error");
+        var options = new ResultMiddlewareOptions
+        {
+            CustomMetadataProvider = (_, error) => error
+                .WithMetadata("secret", "private-value")
+                .WithMetadata("trace_id", "untrusted-trace")
+        };
+        var middleware = new ResultMiddleware(Next, NullLogger<ResultMiddleware>.Instance, options);
+        var context = new DefaultHttpContext { TraceIdentifier = "actual-trace" };
+        context.Response.Body = new MemoryStream();
+        context.Request.Path = "/api/test";
+
+        await middleware.InvokeAsync(context);
+
+        context.Response.Body.Position = 0;
+        using var document = await JsonDocument.ParseAsync(context.Response.Body);
+        Assert.Equal("actual-trace", document.RootElement.GetProperty("trace_id").GetString());
+        Assert.Equal("/api/test", document.RootElement.GetProperty("instance").GetString());
+        Assert.False(document.RootElement.TryGetProperty("secret", out _));
+        Assert.DoesNotContain("private-value", document.RootElement.GetRawText());
+        Assert.DoesNotContain("untrusted-trace", document.RootElement.GetRawText());
     }
 
     [Fact]
@@ -277,7 +424,8 @@ public class ResultMiddlewareTests
         // Arrange
         Task Next(HttpContext _) => throw new NotSupportedException("Not supported");
         var logger = NullLogger<ResultMiddleware>.Instance;
-        var middleware = new ResultMiddleware(Next, logger);
+        var options = new ResultMiddlewareOptions { IncludeExceptionDetails = true };
+        var middleware = new ResultMiddleware(Next, logger, options);
         var context = new DefaultHttpContext
         {
             Response =
@@ -326,6 +474,14 @@ public class ResultMiddlewareTests
 public class ResultMiddlewareOptionsTests
 {
     #region Property Tests
+
+    [Fact]
+    public void IncludeExceptionDetails_DefaultValue_IsFalse()
+    {
+        var options = new ResultMiddlewareOptions();
+
+        Assert.False(options.IncludeExceptionDetails);
+    }
 
     [Fact]
     public void IncludeStackTrace_DefaultValue_IsFalse()

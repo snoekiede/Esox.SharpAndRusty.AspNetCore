@@ -24,7 +24,7 @@ namespace Esox.SharpAndRusty.AspNetCore.MinimalApi
             {
                 return result.Match<IResult>(
                     success: value => Results.Ok(value),
-                    failure: error => Results.Problem(detail: error.ToString(), statusCode: errorStatusCode)
+                    failure: error => Results.Problem(detail: HttpProblemResults.DescribeError(error), statusCode: errorStatusCode)
                 );
             }
 
@@ -36,7 +36,7 @@ namespace Esox.SharpAndRusty.AspNetCore.MinimalApi
             {
                 return result.Match<IResult>(
                     success: value => Results.Ok(value),
-                    failure: error => Results.Problem(detail: error.ToString(), statusCode: StatusCodes.Status400BadRequest)
+                    failure: error => Results.Problem(detail: HttpProblemResults.DescribeError(error), statusCode: StatusCodes.Status400BadRequest)
                 );
             }
 
@@ -64,7 +64,7 @@ namespace Esox.SharpAndRusty.AspNetCore.MinimalApi
             {
                 return result.Match<IResult>(
                     success: value => Results.Created(location, value),
-                    failure: error => Results.Problem(detail: error.ToString(), statusCode: errorStatusCode)
+                    failure: error => Results.Problem(detail: HttpProblemResults.DescribeError(error), statusCode: errorStatusCode)
                 );
             }
 
@@ -76,19 +76,34 @@ namespace Esox.SharpAndRusty.AspNetCore.MinimalApi
         extension<T>(Result<T, Error> result)
         {
             /// <summary>
-            /// Converts the result to an HTTP result, using an OK response for success and the error's status code for failure.
+            /// Converts the result to a created response without a location, using the error's status code for failure.
             /// </summary>
-            /// <returns>An OK result containing the success value, or a problem result containing the error.</returns>
+            /// <returns>A created result containing the success value, or a problem result containing the error.</returns>
             public IResult ToCreatedResult()
             {
                 return result.Match<IResult>(
-                    success: value => Results.Ok(value),
-                    failure: error => error.ToResultProblemDetails()
+                    success: value => Results.Created((string?)null, value),
+                    failure: error => HttpProblemResults.FromError(error)
+                );
+            }
+
+            /// <summary>
+            /// Converts the result to a created response whose location is selected from the success value.
+            /// </summary>
+            /// <param name="locationSelector">A function that returns the created resource's URI for a success value.</param>
+            /// <returns>A created result containing the success value, or a problem result containing the error.</returns>
+            public IResult ToCreatedResult(Func<T, string> locationSelector)
+            {
+                ArgumentNullException.ThrowIfNull(locationSelector);
+
+                return result.Match<IResult>(
+                    success: value => Results.Created(locationSelector(value), value),
+                    failure: error => HttpProblemResults.FromError(error)
                 );
             }
         }
 
-        extension<Unit,E>(Result<Unit,E> result)
+        extension<E>(Result<Unit,E> result)
         {
             /// <summary>
             /// Converts the result to a no-content response, using a problem response for failure.
@@ -99,7 +114,7 @@ namespace Esox.SharpAndRusty.AspNetCore.MinimalApi
             {
                 return result.Match<IResult>(
                     success: _ => Results.NoContent(),
-                    failure: error => Results.Problem(detail: error.ToString(), statusCode: errorStatusCode)
+                    failure: error => Results.Problem(detail: HttpProblemResults.DescribeError(error), statusCode: errorStatusCode)
                 );
             }
         }
@@ -114,7 +129,7 @@ namespace Esox.SharpAndRusty.AspNetCore.MinimalApi
             {
                 return result.Match<IResult>(
                     success: _ => Results.NoContent(),
-                    failure: error => error.ToResultProblemDetails()
+                    failure: error => HttpProblemResults.FromError(error)
                 );
             }
         }
@@ -132,7 +147,7 @@ namespace Esox.SharpAndRusty.AspNetCore.MinimalApi
                     success: value => location is not null
                         ? Results.Accepted(location, value)
                         : Results.Accepted(string.Empty, value),
-                    failure: error => error.ToResultProblemDetails()
+                    failure: error => HttpProblemResults.FromError(error)
                 );
             }
         }
