@@ -304,15 +304,7 @@ public class SharpAndRustyOptionsTests
         Assert.True(options.EnableOptionModelBinding);
     }
 
-    [Fact]
-    public void EnableResultModelBinding_DefaultValue_IsFalse()
-    {
-        // Arrange
-        var options = new SharpAndRustyOptions();
-
-        // Assert
-        Assert.False(options.EnableResultModelBinding);
-    }
+    
 
     [Fact]
     public void EnableOptionModelBinding_CanBeSet()
@@ -324,15 +316,7 @@ public class SharpAndRustyOptionsTests
         Assert.False(options.EnableOptionModelBinding);
     }
 
-    [Fact]
-    public void EnableResultModelBinding_CanBeSet()
-    {
-        // Arrange
-        var options = new SharpAndRustyOptions { EnableResultModelBinding = true };
-
-        // Assert
-        Assert.True(options.EnableResultModelBinding);
-    }
+    
 
     [Fact]
     public void Options_WithBothPropertiesEnabled_MaintainsValues()
@@ -341,12 +325,10 @@ public class SharpAndRustyOptionsTests
         var options = new SharpAndRustyOptions
         {
             EnableOptionModelBinding = true,
-            EnableResultModelBinding = true
         };
 
         // Assert
         Assert.True(options.EnableOptionModelBinding);
-        Assert.True(options.EnableResultModelBinding);
     }
 
     [Fact]
@@ -355,13 +337,11 @@ public class SharpAndRustyOptionsTests
         // Arrange
         var options = new SharpAndRustyOptions
         {
-            EnableOptionModelBinding = false,
-            EnableResultModelBinding = false
+            EnableOptionModelBinding = false
         };
 
         // Assert
         Assert.False(options.EnableOptionModelBinding);
-        Assert.False(options.EnableResultModelBinding);
     }
 
     #endregion
@@ -377,7 +357,6 @@ public class SharpAndRustyOptionsTests
         // Assert
         Assert.NotNull(options);
         Assert.True(options.EnableOptionModelBinding);
-        Assert.False(options.EnableResultModelBinding);
     }
 
     #endregion
@@ -395,7 +374,6 @@ public class SharpAndRustyOptionsTests
 
         // Assert
         Assert.False(options.EnableOptionModelBinding);
-        Assert.False(options.EnableResultModelBinding); // Should remain unchanged
     }
 
     [Fact]
@@ -406,11 +384,9 @@ public class SharpAndRustyOptionsTests
 
         // Act
         options.EnableOptionModelBinding = false;
-        options.EnableResultModelBinding = true;
 
         // Assert
         Assert.False(options.EnableOptionModelBinding);
-        Assert.True(options.EnableResultModelBinding);
     }
 
     #endregion

@@ -119,11 +119,6 @@ public class SharpAndRustyOptions
     /// </summary>
     public bool EnableOptionModelBinding { get; set; } = true;
 
-    /// <summary>
-    /// Gets or sets whether to enable Result{T, E} model binding (default: false).
-    /// Results are typically returned, not received as input.
-    /// </summary>
-    public bool EnableResultModelBinding { get; set; } = false;
 
     /// <summary>
     /// Gets or sets whether to enable JSON converters for functional types (default: true).

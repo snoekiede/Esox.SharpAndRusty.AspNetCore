@@ -6,6 +6,33 @@ namespace Esox.SharpAndRusty.AspNetCore.Tests;
 
 public class ActionResultExtensionsTests
 {
+    [Fact]
+    public void ErrorMappedMvcResults_WithNullError_ReturnGenericProblem()
+    {
+        var result = Result<int, Error>.Err(null!);
+        var unit = Result<Unit, Error>.Err(null!);
+        var either = new Either<int, Error>.Right(null!);
+        var selectorCalled = false;
+        IActionResult[] responses =
+        [
+            result.ToActionResult(),
+            result.ToCreatedResult(value => { selectorCalled = true; return $"/items/{value}"; }),
+            result.ToAcceptedResult(),
+            unit.ToNoContentResult(),
+            either.ToActionResult()
+        ];
+
+        foreach (var response in responses)
+        {
+            var objectResult = Assert.IsType<ObjectResult>(response);
+            Assert.Equal(StatusCodes.Status500InternalServerError, objectResult.StatusCode);
+            var problem = Assert.IsType<ProblemDetails>(objectResult.Value);
+            Assert.Equal(StatusCodes.Status500InternalServerError, problem.Status);
+            Assert.Equal("An error occurred.", problem.Detail);
+        }
+        Assert.False(selectorCalled);
+    }
+
     #region Result<T, E> ToActionResult Tests
 
     [Fact]
