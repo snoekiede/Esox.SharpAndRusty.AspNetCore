@@ -264,7 +264,7 @@ public static class ActionResultExtensions
                 // Add errors to the dictionary
                 foreach (var (error, index) in errors.Select((e, i) => (e, i)))
                 {
-                    problemDetails.Errors.Add($"field{index}", [error.Message]);
+                    problemDetails.Errors.Add($"field{index}", [error?.Message ?? ProblemDetailsExtensions.NullErrorDetail]);
                 }
 
                 return new BadRequestObjectResult(problemDetails);

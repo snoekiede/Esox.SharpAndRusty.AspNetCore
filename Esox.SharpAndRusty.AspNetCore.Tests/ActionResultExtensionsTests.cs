@@ -451,6 +451,24 @@ public class ActionResultExtensionsTests
     }
 
     [Fact]
+    public void Validation_WithNullError_ToActionResult_UsesGenericMessage()
+    {
+        var first = Error.New("First invalid", ErrorKind.InvalidInput);
+        var last = Error.New("Last invalid", ErrorKind.InvalidInput);
+        var validation = Validation<string, Error>.Invalid([first, null!, last]);
+
+        var result = Assert.IsType<BadRequestObjectResult>(validation.ToActionResult());
+        var problem = Assert.IsType<ValidationProblemDetails>(result.Value);
+
+        Assert.Equal(StatusCodes.Status400BadRequest, result.StatusCode);
+        Assert.Equal(StatusCodes.Status400BadRequest, problem.Status);
+        Assert.Equal(3, problem.Errors.Count);
+        Assert.Equal("First invalid", Assert.Single(problem.Errors["field0"]));
+        Assert.Equal("An error occurred.", Assert.Single(problem.Errors["field1"]));
+        Assert.Equal("Last invalid", Assert.Single(problem.Errors["field2"]));
+    }
+
+    [Fact]
     public void Validation_Valid_ToValidationResult_ReturnsNull()
     {
         // Arrange
