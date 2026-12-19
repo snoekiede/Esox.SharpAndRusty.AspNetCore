@@ -911,7 +911,6 @@ catch (Exception ex)
 builder.Services.AddSharpAndRusty(options =>
 {
     options.EnableOptionModelBinding = true;  // Enable Option<T> binding
-    options.EnableResultModelBinding = false; // Usually not needed
 });
 ```
 
@@ -946,7 +945,7 @@ app.UseResultMiddleware(new ResultMiddlewareOptions
 
 ## Testing
 
-The AspNetCore library currently reports **579 total test executions** across .NET 8, 9, and 10 in the latest verified run:
+The AspNetCore library reported **1,024 total test executions** across .NET 8, 9, 10, and 11 in the latest verified full run:
 
 ### Test Coverage
 - ✅ **Action Result Conversions** (38 tests) - All conversion methods and edge cases
@@ -1052,7 +1051,7 @@ This change provides:
 
 | Metric | Status |
 |--------|--------|
-| Tests | Latest verified run: 208 passing per framework (832 executions total) |
+| Tests | Latest verified full run: 256 passing per framework (1,024 executions total) |
 | Target Frameworks | .NET 8.0, 9.0, 10.0, 11.0 |
 | Code Coverage | Covered by the test suite; generate reports with `coverlet` |
 | Documentation | Complete |
@@ -1114,7 +1113,7 @@ dotnet test
 ## Dependencies
 
 ### Production
-- **Esox.SharpAndRusty** (1.5.1) - Core functional types library
+- **Esox.SharpAndRusty** (2.0.0) - Core functional types library
 - **Microsoft.AspNetCore.App** (Framework) - ASP.NET Core shared framework
 - **Microsoft.Extensions.Logging** (10.0.5) - Logging abstractions
 
